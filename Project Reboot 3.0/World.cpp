@@ -5,6 +5,34 @@
 
 #include "reboot.h"
 
+#include <cwchar>
+
+// NOSONE: several game servers can run on one host when each gets its own port.
+// nosone-host.ps1 passes "-nosoneport=<port>"; without it the server keeps Reboot's 7777.
+static int GetBaseListenPort()
+{
+	static int CachedPort = []
+	{
+		constexpr int DefaultPort = 7777;
+		const wchar_t* CommandLine = GetCommandLineW();
+		const wchar_t* Arg = CommandLine ? wcsstr(CommandLine, L"-nosoneport=") : nullptr;
+		if (!Arg)
+			return DefaultPort;
+
+		const int ParsedPort = static_cast<int>(wcstol(Arg + wcslen(L"-nosoneport="), nullptr, 10));
+		if (ParsedPort < 1024 || ParsedPort > 65000)
+		{
+			LOG_ERROR(LogNet, "Ignoring invalid -nosoneport, using {}", DefaultPort);
+			return DefaultPort;
+		}
+
+		LOG_INFO(LogNet, "Base listen port from -nosoneport: {}", ParsedPort);
+		return ParsedPort;
+	}();
+
+	return CachedPort;
+}
+
 AWorldSettings* UWorld::K2_GetWorldSettings()
 {
 	static auto fn = FindObject<UFunction>(L"/Script/Engine.World.K2_GetWorldSettings");
@@ -21,7 +49,7 @@ void UWorld::Listen()
 
 	constexpr bool bUseBeacons = true;
 
-	int Port = 7777 - Globals::AmountOfListens + 1;
+	int Port = GetBaseListenPort() - Globals::AmountOfListens + 1;
 
 	if (bUseBeacons)
 	{
