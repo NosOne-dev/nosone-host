@@ -903,6 +903,71 @@ bool ReplicateActorHook(UActorChannel* Channel)
 
 // #define CLIENT_ONLY // only console reboot
 
+// NOSONE: the host runs headless, so the pregame choices of the GUI come from the command line
+// (nosone-host.ps1):
+//   -nosoneplaylist=<name>  "Playlist_DefaultDuo" or a full object path ("/Game/...X.X")
+//   -nosonelategame         start the match as late game
+static std::string GetNosOneArgValue(const wchar_t* Name)
+{
+    const wchar_t* CommandLine = GetCommandLineW();
+    const wchar_t* Arg = CommandLine ? wcsstr(CommandLine, Name) : nullptr;
+    if (!Arg)
+        return "";
+
+    std::string Value;
+    for (const wchar_t* Char = Arg + wcslen(Name); *Char && *Char != L' ' && *Char != L'"'; ++Char)
+        Value += static_cast<char>(*Char < 128 ? *Char : '?');
+
+    return Value;
+}
+
+static bool HasNosOneArg(const wchar_t* Name)
+{
+    const wchar_t* CommandLine = GetCommandLineW();
+    if (!CommandLine)
+        return false;
+
+    // Match the whole argument only (so a future "-nosonelategameX" does not count).
+    const size_t Length = wcslen(Name);
+    for (const wchar_t* Arg = wcsstr(CommandLine, Name); Arg; Arg = wcsstr(Arg + 1, Name))
+    {
+        const wchar_t Next = Arg[Length];
+        if (Next == L'\0' || Next == L' ' || Next == L'"')
+            return true;
+    }
+
+    return false;
+}
+
+static void ApplyNosOneCommandLine()
+{
+    const std::string Playlist = GetNosOneArgValue(L"-nosoneplaylist=");
+    if (!Playlist.empty())
+    {
+        if (Playlist.find('/') != std::string::npos)
+            PlaylistName = Playlist;
+        else if (Playlist.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == std::string::npos)
+            PlaylistName = std::format("/Game/Athena/Playlists/{0}.{0}", Playlist);
+        else
+            LOG_ERROR(LogPlaylist, "Ignoring invalid -nosoneplaylist \"{}\"", Playlist);
+
+        LOG_INFO(LogPlaylist, "Playlist from command line: {}", PlaylistName);
+    }
+
+    if (HasNosOneArg(L"-nosonelategame"))
+    {
+        if (Addresses::SetZoneToIndex)
+        {
+            SetIsLategame(true);
+            LOG_INFO(LogLateGame, "Late game on (-nosonelategame)");
+        }
+        else
+        {
+            LOG_ERROR(LogLateGame, "-nosonelategame given, but SetZoneToIndex was not found: late game stays off");
+        }
+    }
+}
+
 DWORD WINAPI Main(LPVOID)
 {
 #ifndef CLIENT_ONLY
@@ -975,6 +1040,8 @@ DWORD WINAPI Main(LPVOID)
         return 0;
     }
 #endif
+
+    ApplyNosOneCommandLine();
 
     CreateThread(0, 0, GuiThread, 0, 0, 0);
 

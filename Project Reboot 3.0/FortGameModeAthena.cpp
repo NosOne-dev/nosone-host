@@ -1258,6 +1258,16 @@ static DWORD WINAPI NosoneAutoBusThread(LPVOID)
 	auto GameState = Cast<AFortGameStateAthena>(GameMode->GetGameState());
 
 	AmountOfPlayersWhenBusStart = GameState->GetPlayersLeft();
+
+	// Late game: the same as the GUI's "Start Bus" in late game. LateGameThread starts the
+	// aircraft itself, moves it over the late zone, gives the loadout once everyone has
+	// dropped and starts the zones right away. We already run on our own thread.
+	if (Globals::bLateGame.load())
+	{
+		LOG_INFO(LogLateGame, "Starting the late game bus ({} players).", AmountOfPlayersWhenBusStart);
+		return LateGameThread(nullptr);
+	}
+
 	LOG_INFO(LogDev, "Starting the bus ({} players).", AmountOfPlayersWhenBusStart);
 	GameMode->StartAircraftPhase();
 	return 0;
