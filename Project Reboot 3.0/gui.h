@@ -652,6 +652,15 @@ static inline DWORD WINAPI LateGameThread(LPVOID)
 		Sleep(1000 / MaxTickRate);
 	}
 
+	// NOSONE: the aircraft has a flight speed of 0 (see above), so it would hover over the
+	// zone for the whole match. Everyone has left it once the aircraft phase is over.
+	for (auto Aircraft : GetAircrafts())
+	{
+		if (Aircraft)
+			Aircraft->K2_DestroyActor();
+	}
+	LOG_INFO(LogLateGame, "Removed the hovering aircraft.");
+
 	static auto World_NetDriverOffset = GetWorld()->GetOffset("NetDriver");
 	auto WorldNetDriver = GetWorld()->Get<UNetDriver*>(World_NetDriverOffset);
 	auto& ClientConnections = WorldNetDriver->GetClientConnections();
